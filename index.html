@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TeachBack — Learn it by teaching Nova</title>
+<meta name="description" content="TeachBack flips the AI tutor: you teach Nova, an AI student who knows nothing. Explaining exposes the gaps in your own understanding. Built for Ryze Hacks 2026.">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><span class="logo">TeachBack</span><span class="tag">Learn it by teaching Nova</span></div>
+  <div class="top-actions">
+    <span id="aiBadge" class="badge" title="Loading the on-device AI model…">AI loading…</span>
+    <button id="a11yText" class="chip" aria-pressed="false" title="Larger text">A+</button>
+    <button id="a11yDys" class="chip" aria-pressed="false" title="Easy-read type">Easy-read</button>
+  </div>
+</header>
+<main id="app"></main>
+<footer>
+  <p>TeachBack — built for <a href="https://ryzehacks.devpost.com/">Ryze Hacks 2026</a> (AI in Education). Nova runs a small transformer (Xenova/all-MiniLM-L6-v2) entirely in your browser; no account, no server, no data leaves this device. Learning-by-teaching is backed by research on the protégé effect and the Feynman technique — explaining is what makes knowledge stick.</p>
+</footer>
+<script src="topics.js"></script>
+<script src="engine.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
