@@ -1,6 +1,8 @@
 #!/bin/sh
-# Build demo/demo.mp4 (about 105 seconds) from demo/shots/*.png + title/end cards.
+# Build demo/demo.mp4 (about 139 seconds, 2:19) from demo/shots/*.png + title/end cards.
 # Captions are short on-screen lines; no audio (screen-share style demo).
+# v3 (2026-12-18): session now shows a misconception being challenged and
+# corrected; captions match the current UI and quiz behaviour.
 set -e
 cd "$(dirname "$0")"
 FONT=/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf
@@ -27,14 +29,18 @@ card() { # $1 = title, $2 = subtitle, $3 = seconds, $4 = out
 card "TeachBack" "Learn it by teaching Nova — Ryze Hacks 2026" 5 "$TMP/seg0.mp4"
 caption "Most study tools quiz you. TeachBack flips it: you teach the AI." 13 shots/01-home.png "$TMP/seg1.mp4"
 caption "Pick a topic — six school subjects, or your own key points." 11 shots/02-topic.png "$TMP/seg2.mp4"
-caption "Explain in your own words. Nova checks every key idea — and finds the gaps." 18 shots/03-first-answer.png "$TMP/seg3.mp4"
-caption "Answer Nova's questions and watch the gaps close." 13 shots/04-second-answer.png "$TMP/seg4.mp4"
-caption "Your mastery map: covered, shaky, missing — plus the misconceptions it caught." 15 shots/05-map.png "$TMP/seg5.mp4"
-caption "A 3-question quiz on your weakest spots." 11 shots/06-quiz-2.png "$TMP/seg6.mp4"
-caption "3 out of 3 — and a reminder to teach it again tomorrow." 10 shots/07-quiz-done.png "$TMP/seg7.mp4"
-card "TeachBack" "On-device AI · No account · No data leaves your browser" 6 "$TMP/seg8.mp4"
+caption "Teach in your own words. Repeat a classic misconception and Nova pushes back." 20 shots/03-first-answer.png "$TMP/seg3.mp4"
+caption "Correct it, answer Nova's questions, and watch the gaps close." 14 shots/04-second-answer.png "$TMP/seg4.mp4"
+caption "Answer the last gap — every key idea covered." 10 shots/04b-third-answer.png "$TMP/seg4b.mp4"
+caption "Every key idea covered — and the earlier mix-up stays on the map, with its correction." 14 shots/05-map.png "$TMP/seg5.mp4"
+caption "Then a 3-question quiz, drawn from your weakest ideas first." 8 shots/06-quiz-1.png "$TMP/seg6.mp4"
+caption "Each question checks one of the ideas you explained least strongly." 8 shots/06-quiz-2.png "$TMP/seg7.mp4"
+caption "Weakest ideas first — one question per key idea in the bank." 8 shots/06-quiz-3.png "$TMP/seg8.mp4"
+caption "3 out of 3 — and a reminder to teach it again tomorrow." 11 shots/07-quiz-done.png "$TMP/seg9.mp4"
+card "How it works" "On-device sentence embeddings score every key idea in your browser" 12 "$TMP/seg10.mp4"
+card "TeachBack" "On-device AI · No account · Explanations never sent to a server" 6 "$TMP/seg11.mp4"
 
-printf "file '%s/seg0.mp4'\nfile '%s/seg1.mp4'\nfile '%s/seg2.mp4'\nfile '%s/seg3.mp4'\nfile '%s/seg4.mp4'\nfile '%s/seg5.mp4'\nfile '%s/seg6.mp4'\nfile '%s/seg7.mp4'\nfile '%s/seg8.mp4'\n" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$TMP/list.txt"
+printf "file '%s/seg0.mp4'\nfile '%s/seg1.mp4'\nfile '%s/seg2.mp4'\nfile '%s/seg3.mp4'\nfile '%s/seg4.mp4'\nfile '%s/seg4b.mp4'\nfile '%s/seg5.mp4'\nfile '%s/seg6.mp4'\nfile '%s/seg7.mp4'\nfile '%s/seg8.mp4'\nfile '%s/seg9.mp4'\nfile '%s/seg10.mp4'\nfile '%s/seg11.mp4'\n" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" "$TMP" > "$TMP/list.txt"
 ffmpeg -y -v error -f concat -safe 0 -i "$TMP/list.txt" -c copy "$OUT"
 ffprobe -v error -show_entries format=duration,size -of default=noprint_wrappers=1 "$OUT"
 ls -la "$OUT"

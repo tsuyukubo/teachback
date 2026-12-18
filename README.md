@@ -6,9 +6,9 @@ Ryze Submission ID: `RYZE-Z8962R` · Solo · High School division (ages 16–18)
 ## The problem
 
 Most study tools quiz you. Rereading notes and highlighting *feels* productive,
-but it doesn't stick — and students can't see their own gaps. The research is
-clear: **explaining something to someone else is one of the most effective ways
-to learn it** (the protégé effect, the Feynman technique). But students rarely
+but it doesn't stick — and students can't see their own gaps. Research
+suggests **explaining something to someone else is a powerful way to
+learn it** (the protégé effect, behind the Feynman technique). But students rarely
 have someone patient to teach.
 
 ## The idea
@@ -16,7 +16,7 @@ have someone patient to teach.
 TeachBack flips the AI tutor. **You teach Nova, an AI student who knows nothing.**
 You explain a topic in your own words; Nova checks which key ideas you actually
 covered, which you skipped, and which common misconceptions you repeated —
-then asks the one naive question that finds your gap.
+then asks a naive question aimed at your biggest gap.
 
 1. **Pick a topic** — six school topics (Biology, Physics, Computer Science,
    Economics, Earth Science, Networks), or paste your own key points for any
@@ -25,30 +25,34 @@ then asks the one naive question that finds your gap.
    updates a live coverage map of the topic's key ideas.
 3. **See your mastery map** — every key idea as covered / shaky / missing,
    misconceptions called out with the correction, and a teach-back score.
-4. **Take the quiz** — three questions generated from your *weakest* ideas,
-   plus a reminder to teach it again tomorrow (spaced review).
+4. **Take the quiz** — for built-in topics, three questions chosen from your
+   *weakest* ideas (one question per key idea, weakest first); for your own
+   topic, a cloze quiz built from your key points. Then set an in-app
+   reminder to teach it again tomorrow.
 
 ## How Nova understands you — honestly
 
 - **On-device transformer.** Nova judges meaning with `Xenova/all-MiniLM-L6-v2`
   (sentence embeddings, 384-dim), running in your browser via Transformers.js
-  + ONNX Runtime Web. No API key, no server, no account — and **no data ever
-  leaves your device**.
+  + ONNX Runtime Web. No API key, no account — and **your explanations are
+  never sent to a server** (the first visit downloads the model files).
 - **Sentence-level, competitive scoring.** Each sentence is embedded separately
   and only "votes" for the concept it matches best (within a 0.12 margin).
   Without this, any paragraph about photosynthesis would "cover" every
   photosynthesis concept. Coverage bands: covered ≥ 0.45, shaky ≥ 0.30.
-  This was tuned against real similarity measurements (see `docs/` notes in the
-  plan — the first version over-scored and was fixed with measurements).
+  This was tuned against real similarity measurements — the first version
+  over-scored and was fixed based on those measurements.
 - **Keyword fallback.** If the model can't load, a deterministic
   keyword/stemming engine drives the same loop. The app says so in the header
   badge ("Basic mode · keywords only") instead of pretending.
 - **Curated misconceptions.** Each topic ships with 2–3 classic misconceptions
-  (e.g. "plants get food from the soil"), matched against your words and
-  challenged with a question — not a lecture.
+  (e.g. "plants get food from the soil"), matched per clause with negation
+  awareness — "plants do *not* get food from the soil" is recognised as the
+  correction it is, not flagged. Nova challenges a misconception with a
+  question, not a lecture.
 - **No generative LLM is used at runtime.** Nova's questions come from the
   topic's Socratic question bank, chosen by the coverage analysis. This is
-  deliberate: it keeps the app free, offline-capable and private.
+  deliberate: it keeps the app free and private, with no API costs.
 
 ## Run it
 
@@ -62,18 +66,19 @@ python3 -m http.server 8000
 
 No build step, no dependencies to install, no keys to configure.
 
-## Offline build
+## Model loading
 
-The `vendor/` directory holds everything Nova needs to run with no network at
-all: `transformers.min.js` (@xenova/transformers 2.17.2), the ONNX Runtime Web
-wasm files (1.14.0, matching the library), and the `all-MiniLM-L6-v2` model
-(quantized ONNX, tokenizer, config). If `vendor/` is absent, the app loads the
-same files from the jsDelivr CDN / Hugging Face Hub instead and still works.
+The app first tries the bundled `vendor/` files (Transformers.js library,
+ONNX Runtime Web wasm, and — in a full local build — the
+`all-MiniLM-L6-v2` model), and falls back to the jsDelivr CDN / Hugging Face
+Hub when they are absent, as on the hosted demo. Either way, the first visit
+downloads the model files; your explanations themselves are never sent
+anywhere. If the model cannot load, the keyword engine takes over.
 
 ## Tests
 
 ```sh
-node tests/engine.test.js   # 10 checks: coverage, misconceptions, quiz, scoring
+node tests/engine.test.js   # 21 checks: coverage, misconceptions (incl. negation regressions), quiz, scoring
 ```
 
 UI smoke test + demo screenshots:
@@ -82,10 +87,18 @@ UI smoke test + demo screenshots:
 python3 demo/shots.py       # needs Playwright Chromium; serves on :8130
 ```
 
-The demo video (`demo/demo.mp4`, 102 s) is built from those screenshots with
-`demo/make_video.sh` (ffmpeg). The video and screenshots are generated files
-and are not committed to the repository; the video is published on YouTube
-(link in the Devpost submission).
+The demo video is built from those screenshots with `demo/make_video.sh`
+(ffmpeg). The video and screenshots are generated files and are not committed
+to the repository; the video is published on YouTube (link in the Devpost
+submission).
+
+## Design
+
+Deliberately calm, like a notebook page: warm paper background, one accent
+colour for actions, status shown with text labels as well as colour, and a
+coverage list that fills in beside the conversation and never goes
+backwards. No streaks or leaderboards — the only score is how much of the
+topic you could explain.
 
 ## Accessibility
 
@@ -95,12 +108,13 @@ are stored locally only.
 
 ## AI disclosure (for the submission)
 
-- Built with Muse (AI coding assistant) — all code was written, tested and
-  reviewed by the author; the author understands the project and can explain it.
+- Built with Muse (Meta's AI assistant), which wrote most of the code
+  and topic content and tested and reviewed it, under the author's direction. The author chose
+  the concept and direction, checked the result, and can explain how it works.
 - Runtime AI: `Xenova/all-MiniLM-L6-v2` sentence embeddings (Transformers.js
   2.17.2, ONNX Runtime Web 1.14.0), running locally in the browser.
-- No external AI APIs, no user data sent anywhere. Seed topic content was
-  written by the author.
+- No external LLM APIs are used at runtime, and explanations typed into the
+  app are never sent to a server.
 
 ## License
 

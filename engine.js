@@ -15,7 +15,8 @@ function stem(w) {
   if (w.length > 4 && w.endsWith('ed')) return w.slice(0, -2);
   if (w.length > 4 && w.endsWith('ies')) return w.slice(0, -3) + 'y';
   if (w.length > 3 && w.endsWith('es')) return w.slice(0, -2);
-  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) return w.slice(0, -1);
+  if (w.length > 3 && w.endsWith('s') && !w.endsWith('ss')) w = w.slice(0, -1);
+  if (w.length > 4 && w.endsWith('e')) w = w.slice(0, -1);
   return w;
 }
 
@@ -87,14 +88,38 @@ function splitSentences(text) {
    explanation about photosynthesis is close to every photosynthesis concept,
    so sentence-level matching is what keeps the gaps honest.
    Returns { coverage: {conceptId: {score, kw, emb, band}}, misconceptions: [ids] } */
+function hasNegation(text) {
+  const t = ' ' + (text || '').toLowerCase() + ' ';
+  if (/\bnot only\b/.test(t)) return false; // "not only X, also Y" is positive
+  const toks = rawTokens(text);
+  const negs = toks.filter(function (x) { return NEGATIONS.has(x); });
+  // "No photosynthesis without sunlight" states a requirement, not a denial.
+  if (toks.includes('without') && negs.length) return false;
+  return negs.length > 0;
+}
+
+/* Keyword stuffing guard: a bare list of terms has almost no function
+   words, unlike a real explanation. Such text cannot earn 'covered'. */
+function stuffingCap(text) {
+  const toks = rawTokens(text);
+  if (toks.length < 8) return 1;
+  const fn = toks.filter(function (t) { return STOPWORDS.has(t); }).length;
+  return (fn / toks.length) < 0.12 ? 0.29 : 1;
+}
+
 async function analyze(texts, topic, embedder) {
   const allText = texts.join(' ');
+  const kwText = splitClauses(allText)
+    .filter(function (c) { return !hasNegation(c.text); })
+    .filter(function (c) { return detectMisconceptions(c.text, topic).length === 0; })
+    .map(function (c) { return c.text; }).join('. ');
+  const cap = stuffingCap(allText);
   const coverage = {};
   let embs = null;
   if (embedder) {
     try {
       const sentences = [];
-      for (const t of texts) sentences.push.apply(sentences, splitSentences(t));
+      for (const t of texts) sentences.push.apply(sentences, splitSentences(t).filter(function (x) { return !hasNegation(x); }));
       if (sentences.length) {
         const inputs = sentences.concat(topic.concepts.map(function (c) { return c.summary; }));
         const vecs = await embedder(inputs);
@@ -119,11 +144,11 @@ async function analyze(texts, topic, embedder) {
   }
   for (let i = 0; i < topic.concepts.length; i++) {
     const c = topic.concepts[i];
-    const kw = keywordScore(allText, c);
+    const kw = keywordScore(kwText, c);
     const emb = embs ? embs[i] : null;
     // Semantic similarity and keyword evidence are independent signals:
     // either one, when strong, shows the student covered the idea.
-    const score = emb === null ? kw : Math.max(kw, emb);
+    const score = Math.min(cap, emb === null ? kw : Math.max(kw, emb));
     coverage[c.id] = { score: round2(score), kw: round2(kw), emb: emb === null ? null : round2(emb), band: band(score) };
   }
   const misconceptions = detectMisconceptions(allText, topic);
@@ -132,24 +157,157 @@ async function analyze(texts, topic, embedder) {
 
 function round2(x) { return Math.round(x * 100) / 100; }
 
-/* A misconception matches when every word of at least one trigger set is
-   present (as stemmed tokens) in the text. */
+/* Misconception detection is clause-level and negation-aware.
+   A trigger is a list of phrases; every phrase must appear as a contiguous
+   run of words in the same clause. Stopwords and negation words are kept
+   (the old token-set match dropped "any"/"not", so "needs a sorted list"
+   fired the "any list" misconception). A clause containing a negation
+   ("Plants do NOT get food from the soil") never fires, unless the negation
+   is part of the matched phrase itself ("a list that is not sorted").
+   Questions never fire. A misconception may list `unless` phrases that
+   suppress it (e.g. describing linear search checking every element). */
+const NEGATIONS = new Set(['not', 'no', 'never', 'cannot', "can't", "doesn't", "don't",
+  "isn't", "aren't", "won't", "couldn't", "shouldn't", "wouldn't", "hasn't",
+  "haven't", "wasn't", "weren't", 'cant', 'doesnt', 'dont', 'isnt', 'arent', 'wont']);
+
+function rawTokens(text) {
+  return (text || '').toLowerCase()
+    .replace(/[’‘]/g, "'")
+    .replace(/[^a-z0-9' ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean)
+    .map(function (t) { return t.replace(/^'+|'+$/g, ''); })
+    .filter(Boolean)
+    .map(stem);
+}
+
+function tokenEq(a, b) {
+  return a === b || a + 'e' === b || b + 'e' === a;
+}
+
+function phraseIndex(phraseTokens, clauseTokens) {
+  if (!phraseTokens.length || phraseTokens.length > clauseTokens.length) return -1;
+  for (let i = 0; i + phraseTokens.length <= clauseTokens.length; i++) {
+    let ok = true;
+    for (let j = 0; j < phraseTokens.length; j++) {
+      if (!tokenEq(phraseTokens[j], clauseTokens[i + j])) { ok = false; break; }
+    }
+    if (ok) return i;
+  }
+  return -1;
+}
+
+function phraseInClause(phraseTokens, clauseTokens) {
+  return phraseIndex(phraseTokens, clauseTokens) >= 0;
+}
+
+function splitClauses(text) {
+  const clauses = [];
+  for (const sentence of (text || '').split(/(?<=[.!?])\s+/)) {
+    const isQuestion = /\?\s*$/.test(sentence.trim());
+    for (const part of sentence.split(/[,;:—–]|\bbut\b|\bhowever\b|\balthough\b/i)) {
+      const t = part.trim();
+      if (t.length >= 3) clauses.push({ text: t, question: isQuestion, sentence: sentence });
+    }
+  }
+  return clauses;
+}
+
+const GLOBAL_UNLESS = ['myth', 'misconception', 'is false', 'false that', 'not true', 'fails', 'will fail', 'does not work', 'cannot work', "can't work", 'some people think', 'people think', 'is wrong', 'are wrong', 'wonder if', 'friend said'];
+
 function detectMisconceptions(text, topic) {
-  const tokens = tokenSet(text);
+  const rawClauses = splitClauses(text).filter(function (c) { return !c.question; });
+  const sentenceList = [];
+  const clauses = rawClauses.map(function (c) {
+    let idx = sentenceList.indexOf(c.sentence);
+    if (idx < 0) { sentenceList.push(c.sentence); idx = sentenceList.length - 1; }
+    return { tokens: rawTokens(c.text), sentenceTokens: rawTokens(c.sentence), sentenceIdx: idx };
+  });
+  // Whole sentences too: a two-phrase trigger may span a comma
+  // ("When the price rises, demand rises too.").
+  const sentences = [];
+  const seen = new Set();
+  for (const c of rawClauses) {
+    if (!seen.has(c.sentence)) { seen.add(c.sentence); sentences.push(rawTokens(c.sentence)); }
+  }
   const found = [];
   for (const m of topic.misconceptions || []) {
-    for (const trig of m.triggers) {
-      const all = trig.flatMap(function (t) { return keywordTokens(t); });
-      if (all.every(function (t) { return tokens.has(t); })) { found.push(m.id); break; }
+    const unless = GLOBAL_UNLESS.concat(m.unless || []);
+    const AFFIRM = ['they are right', 'i agree', 'does too', 'never fails', 'and they are correct'];
+    const suppressed = function (tokens) {
+      if (AFFIRM.some(function (u) { return phraseInClause(rawTokens(u), tokens); })) return false;
+      return unless.some(function (u) {
+        if ((u === 'balanced' || u === 'net force') &&
+            phraseInClause(rawTokens('action and reaction'), tokens)) return false;
+        return phraseInClause(rawTokens(u), tokens);
+      });
+    };
+    let hit = false;
+    const tryMatch = function (tokens) {
+      for (const trig of m.triggers) {
+        const phrases = trig.map(rawTokens);
+        const starts = phrases.map(function (ph) { return phraseIndex(ph, tokens); });
+        if (starts.some(function (i) { return i < 0; })) continue;
+        // A negation only suppresses when it comes before the claim ends:
+        // "do NOT get food from the soil" is a correction, but "get food
+        // from the soil and do not need sunlight" still states the error.
+        const matchEnd = Math.max.apply(null, starts.map(function (st, i) { return st + phrases[i].length; }));
+        const negations = tokens.slice(0, matchEnd).filter(function (t) { return NEGATIONS.has(t); }).length;
+        const phraseNegations = phrases.flat().filter(function (t) { return NEGATIONS.has(t); }).length;
+        if (negations > phraseNegations) continue;
+        return true;
+      }
+      return false;
+    };
+    for (const c of clauses) {
+      // Quoting/correcting a misconception ("some people think…, but that
+      // is wrong") suppresses the whole sentence, not just one clause.
+      if (suppressed(c.sentenceTokens) || suppressed(c.tokens)) continue;
+      // Inserted negation: "Plants do not, in fact, get food from the soil"
+      // — a negation before the claim in the same sentence suppresses it,
+      // even when comma-splitting puts the claim in its own clause.
+      const CORRECT = ['that is wrong', 'that is false', 'actually', 'in reality', 'they do not', 'that is a myth'];
+      const nextSent = sentenceList[c.sentenceIdx + 1] ? rawTokens(sentenceList[c.sentenceIdx + 1]) : [];
+      if (CORRECT.some(function (u) { return phraseInClause(rawTokens(u), nextSent); })) continue;
+      if (tryMatch(c.tokens)) {
+        const st = c.sentenceTokens;
+        let negatedClaim = false;
+        for (const trig of m.triggers) {
+          const phrases = trig.map(rawTokens);
+          const starts = phrases.map(function (ph) { return phraseIndex(ph, st); });
+          if (starts.some(function (i) { return i < 0; })) continue;
+          const matchEnd = Math.max.apply(null, starts.map(function (x, i) { return x + phrases[i].length; }));
+          const negs = st.slice(0, matchEnd).filter(function (t) { return NEGATIONS.has(t); }).length;
+          const phraseNegs = phrases.flat().filter(function (t) { return NEGATIONS.has(t); }).length;
+          if (negs > phraseNegs) negatedClaim = true;
+        }
+        if (!negatedClaim) { hit = true; break; }
+      }
     }
+    if (!hit) {
+      const CORRECT = ['that is wrong', 'that is false', 'actually', 'in reality', 'they do not', 'that is a myth'];
+      for (let i = 0; i < sentences.length; i++) {
+        if (suppressed(sentences[i])) continue;
+        const next = sentences[i + 1] || [];
+        if (CORRECT.some(function (u) { return phraseInClause(rawTokens(u), next); }) &&
+            !AFFIRM.some(function (u) { return phraseInClause(rawTokens(u), sentences[i]); })) continue;
+        if (tryMatch(sentences[i])) { hit = true; break; }
+      }
+    }
+    if (hit) found.push(m.id);
   }
   return found;
 }
 
 /* Decide Nova's next move from the current state.
-   state: { coverage, misconceptionsFound: [ids], asked: [conceptIds], done: bool }
-   Returns { type: 'misconception'|'question'|'stretch'|'done', ... } */
+   state: { coverage, misconceptionsFound: [ids], addressedMisconceptions: [ids],
+            asked: [conceptIds...] } — asked may also contain '__stretch__'.
+   Returns { type: 'misconception'|'question'|'gap'|'stretch'|'done', ... }
+   'stretch' fires at most once and only when every concept is covered;
+   'done' only after that. If gaps remain but every gap was already asked
+   about, Nova honestly says so ('gap') instead of claiming she got it. */
 function nextNovaMove(topic, state) {
+  const asked = state.asked || [];
   const fresh = (state.misconceptionsFound || []).filter(function (id) {
     return !(state.addressedMisconceptions || []).includes(id);
   });
@@ -157,19 +315,21 @@ function nextNovaMove(topic, state) {
     const m = topic.misconceptions.find(function (x) { return x.id === fresh[0]; });
     if (m) return { type: 'misconception', misconception: m };
   }
-  const missing = topic.concepts.filter(function (c) {
-    return state.coverage[c.id] && state.coverage[c.id].band === 'missing' && !(state.asked || []).includes(c.id);
-  });
-  const shaky = topic.concepts.filter(function (c) {
-    return state.coverage[c.id] && state.coverage[c.id].band === 'shaky' && !(state.asked || []).includes(c.id);
-  });
+  const bandOf = function (c) { return state.coverage[c.id] ? state.coverage[c.id].band : 'missing'; };
+  const scoreOf = function (c) { return state.coverage[c.id] ? state.coverage[c.id].score : 0; };
+  const missing = topic.concepts.filter(function (c) { return bandOf(c) === 'missing' && !asked.includes(c.id); });
+  const shaky = topic.concepts.filter(function (c) { return bandOf(c) === 'shaky' && !asked.includes(c.id); });
   const pool = missing.length ? missing : shaky;
   if (pool.length) {
-    pool.sort(function (a, b) { return state.coverage[a.id].score - state.coverage[b.id].score; });
+    pool.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
     return { type: 'question', concept: pool[0] };
   }
-  const unaskedCovered = topic.concepts.filter(function (c) { return !(state.asked || []).includes(c.id); });
-  if (unaskedCovered.length && topic.stretch) {
+  const gaps = topic.concepts.filter(function (c) { return bandOf(c) !== 'covered'; });
+  if (gaps.length) {
+    gaps.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
+    return { type: 'gap', concept: gaps[0], gaps: gaps };
+  }
+  if (topic.stretch && !asked.includes('__stretch__')) {
     return { type: 'stretch', question: topic.stretch };
   }
   return { type: 'done' };
@@ -183,41 +343,62 @@ function teachbackScore(coverage) {
   return Math.round(avg * 100);
 }
 
-/* Quiz for a curated topic: weakest concepts first (their questions first). */
+/* Quiz for a curated topic: 3 questions, weakest concepts first.
+   Each curated topic ships one question per concept, so the three asked
+   are the ones for the student's three weakest ideas. */
 function buildQuiz(topic, coverage) {
-  const weak = Object.keys(coverage || {}).filter(function (id) {
-    return coverage[id].band !== 'covered';
-  });
-  const qs = (topic.quiz || []).slice();
-  qs.sort(function (a, b) {
-    const aw = weak.includes(a.concept) ? 0 : 1;
-    const bw = weak.includes(b.concept) ? 0 : 1;
-    return aw - bw;
-  });
-  return qs.slice(0, 3);
+  const scoreOf = function (id) {
+    return coverage && coverage[id] ? coverage[id].score : 0;
+  };
+  return (topic.quiz || []).slice()
+    .sort(function (a, b) { return scoreOf(a.concept) - scoreOf(b.concept); })
+    .slice(0, 3);
 }
 
-/* Cloze quiz for a custom topic: blank out one key term per concept line. */
+/* Cloze quiz for a custom topic: blank out one key term per concept line.
+   The blanked word and the choices are the student's own original words
+   (never stems), so the question always contains a real blank. */
 function buildClozeQuiz(concepts) {
+  const wordsOf = function (summary) {
+    return (summary || '').split(/\s+/)
+      .map(function (w) { return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''); })
+      .filter(function (w) { return w.length >= 4 && !STOPWORDS.has(w.toLowerCase()); });
+  };
   const pool = [];
+  const usedTerms = new Set();
   concepts.forEach(function (c) {
-    const words = tokenize(c.summary).filter(function (w) { return w.length > 3; });
-    if (words.length) pool.push({ concept: c, term: words[Math.floor(words.length / 2)] });
+    const cands = wordsOf(c.summary).filter(function (w) { return w.length >= 5; })
+      .sort(function (a, b) { return b.length - a.length; });
+    const term = cands.find(function (w) { return !usedTerms.has(w.toLowerCase()); });
+    if (term) { usedTerms.add(term.toLowerCase()); pool.push({ concept: c, term: term }); }
+  });
+  const allWords = [];
+  concepts.forEach(function (c) {
+    wordsOf(c.summary).forEach(function (w) {
+      if (!allWords.some(function (x) { return x.toLowerCase() === w.toLowerCase(); })) allWords.push(w);
+    });
   });
   const questions = [];
   for (let i = 0; i < Math.min(3, pool.length); i++) {
     const item = pool[i];
-    const distractors = pool.filter(function (p, j) { return j !== i; }).map(function (p) { return p.term; });
-    while (distractors.length < 3) distractors.push('nothing');
-    const choices = [item.term].concat(distractors.slice(0, 3));
-    // deterministic shuffle by index
-    for (let k = choices.length - 1; k > 0; k--) {
-      const j = (i + k) % (k + 1);
-      const tmp = choices[k]; choices[k] = choices[j]; choices[j] = tmp;
+    const distractors = allWords.filter(function (w) {
+      return w.toLowerCase() !== item.term.toLowerCase();
+    }).slice(i, i + 3);
+    while (distractors.length < 3) {
+      const extra = allWords.find(function (w) {
+        return w.toLowerCase() !== item.term.toLowerCase() && !distractors.includes(w);
+      });
+      if (!extra) break;
+      distractors.push(extra);
     }
+    const choices = distractors.slice(0, 3);
+    const answerPos = (i * 2 + 1) % (choices.length + 1);
+    choices.splice(answerPos, 0, item.term);
+    const blanked = item.concept.summary.replace(
+      new RegExp('\\b' + item.term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'), '_____');
     questions.push({
-      q: 'Fill in the blank: "' + item.concept.summary.replace(new RegExp(item.term, 'i'), '_____') + '"',
-      choices: choices, answer: choices.indexOf(item.term),
+      q: 'Fill in the blank: "' + blanked + '"',
+      choices: choices, answer: answerPos,
       explain: 'The missing word is "' + item.term + '" — it completes your own key point.', concept: item.concept.id
     });
   }

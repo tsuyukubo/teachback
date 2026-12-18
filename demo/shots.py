@@ -1,85 +1,60 @@
 #!/usr/bin/env python3
-"""Drive a full TeachBack session in headless Chromium and capture screenshots.
-Serves the project dir (with vendored model) on 127.0.0.1:8130.
-Also prints the AI badge state and mastery-map score as a smoke test.
-"""
-import sys, time, subprocess, json
-sys.path.insert(0, '/home/hatch/workspace/goals/goal/relate-phishgraph/.venv/lib/python3.12/site-packages')
-from pathlib import Path
+"""Capture demo screenshots by driving a full TeachBack session in Chromium.
+Session: misconception -> Nova pushback -> correction -> gap question ->
+answer -> mastery map -> quiz. Serves the project dir on 127.0.0.1:8138.
+Needs: pip install playwright (and a Chromium build)."""
+import threading, http.server, functools
 from playwright.sync_api import sync_playwright
-
-ROOT = Path('/home/hatch/workspace/goals/goal/ryze-teachback')
-OUT = ROOT / 'demo' / 'shots'
-OUT.mkdir(parents=True, exist_ok=True)
-
-srv = subprocess.Popen(['python3', '-m', 'http.server', '8130', '--directory', str(ROOT)],
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-time.sleep(1)
-try:
-    with sync_playwright() as p:
-        b = p.chromium.launch(args=['--no-sandbox'])
-        pg = b.new_page(viewport={'width': 1280, 'height': 860})
-        errors = []
-        pg.on('pageerror', lambda e: errors.append(str(e)[:200]))
-        pg.on('console', lambda m: errors.append('CONSOLE ' + m.type + ': ' + m.text[:200]) if m.type == 'error' else None)
-        pg.goto('http://127.0.0.1:8130/index.html')
-        # wait for the on-device model to load (vendored, local)
-        try:
-            pg.wait_for_function("document.getElementById('aiBadge').textContent.includes('AI ready')", timeout=120000)
-            print('AI badge:', pg.inner_text('#aiBadge'))
-        except Exception:
-            print('AI badge after wait:', pg.inner_text('#aiBadge'))
-        pg.wait_for_timeout(800)
-        pg.screenshot(path=str(OUT / '01-home.png'))
-        print('shot: 01-home')
-
-        # pick Photosynthesis
-        pg.click('text=Photosynthesis')
-        pg.wait_for_timeout(600)
-        pg.screenshot(path=str(OUT / '02-topic.png'))
-        print('shot: 02-topic')
-
-        # first explanation (covers light/glucose/inputs/oxygen, misses where/energy)
-        pg.fill('#teachInput', 'Photosynthesis is how plants make food. Chlorophyll, the green pigment in leaves, captures sunlight. The plant takes in water through its roots and carbon dioxide from the air. It makes glucose, a sugar, which stores energy. Oxygen is released as a byproduct.')
-        pg.click('[data-action="send"]')
-        pg.wait_for_timeout(6000)  # embedding analysis
-        pg.screenshot(path=str(OUT / '03-first-answer.png'))
-        print('shot: 03-first-answer')
-        pills = pg.eval_on_selector_all('.pill', 'els => els.map(e => e.textContent)')
-        print('concept pills after 1st answer:', pills)
-
-        # answer Nova's question: explain chloroplasts + energy conversion
-        pg.fill('#teachInput', 'It all happens inside chloroplasts, tiny structures in the leaf cells. Light energy is converted into chemical energy and stored in the glucose.')
-        pg.click('[data-action="send"]')
-        pg.wait_for_timeout(6000)
-        pg.screenshot(path=str(OUT / '04-second-answer.png'))
-        print('shot: 04-second-answer')
-        pills = pg.eval_on_selector_all('.pill', 'els => els.map(e => e.textContent)')
-        print('concept pills after 2nd answer:', pills)
-
-        # mastery map
-        pg.click('[data-action="map"]')
-        pg.wait_for_timeout(800)
-        score = pg.inner_text('.score-num')
-        print('teach-back score:', score)
-        pg.screenshot(path=str(OUT / '05-map.png'))
-        print('shot: 05-map')
-
-        # quiz: answer correctly (photosynthesis quiz answers are choices 1, 2, 2)
-        pg.click('[data-action="quiz"]')
-        pg.wait_for_timeout(600)
-        for i, correct in enumerate([1, 2, 2]):
-            pg.click(f'#choices .choice >> nth={correct}')
-            pg.wait_for_timeout(400)
-            pg.screenshot(path=str(OUT / f'06-quiz-{i+1}.png'))
-            print(f'shot: 06-quiz-{i+1}')
-            pg.click('[data-action="nextq"]')
-            pg.wait_for_timeout(400)
-        pg.screenshot(path=str(OUT / '07-quiz-done.png'))
-        print('shot: 07-quiz-done')
-        print('quiz result heading:', pg.inner_text('h1'))
-        print('page errors:', errors if errors else 'none')
-        b.close()
-finally:
-    srv.terminate()
-print('done')
+import os
+root=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+out=root+"/demo/shots"
+handler=functools.partial(http.server.SimpleHTTPRequestHandler, directory=root)
+srv=http.server.ThreadingHTTPServer(("127.0.0.1",8138),handler)
+threading.Thread(target=srv.serve_forever,daemon=True).start()
+ANSWERS={
+ 'main product':'Glucose','oxygen released':'Water molecules','pigment captures':'Chlorophyll',
+ 'two things does a plant take in':'Water and carbon dioxide','where does photosynthesis happen':'In chloroplasts',
+ 'energy stored in glucose':'Sunlight'}
+with sync_playwright() as pw:
+    b=pw.chromium.launch(args=['--no-sandbox'])
+    pg=b.new_page(viewport={'width':1280,'height':860})
+    errors=[]; pg.on('pageerror',lambda e:errors.append(str(e)))
+    pg.goto('http://127.0.0.1:8138/index.html')
+    pg.wait_for_function("document.getElementById('aiBadge').textContent.includes('AI ready')",timeout=120000)
+    pg.wait_for_timeout(600); pg.screenshot(path=out+'/01-home.png')
+    pg.click("[data-topic='photosynthesis']"); pg.wait_for_timeout(500)
+    pg.screenshot(path=out+'/02-topic.png')
+    # misconception first: Nova pushes back
+    pg.fill('#teachInput','Plants get their food from the soil through their roots. Chlorophyll in the leaves captures sunlight.')
+    pg.click('[data-action="send"]'); pg.wait_for_timeout(5000)
+    pg.screenshot(path=out+'/03-first-answer.png')
+    print('chat after misconception:', pg.inner_text('#chat')[-300:])
+    # correction + full explanation
+    pg.fill('#teachInput','Actually, plants do not get food from the soil. They take in water through roots and carbon dioxide from the air, and make glucose, a sugar that stores energy. Oxygen is released as a byproduct.')
+    pg.click('[data-action="send"]'); pg.wait_for_timeout(5000)
+    pg.screenshot(path=out+'/04-second-answer.png')
+    print('pills:', pg.eval_on_selector_all('.pill','els=>els.map(e=>e.textContent)'))
+    print('chat:', pg.inner_text('#chat')[-300:])
+    # answer remaining gap if asked
+    pg.fill('#teachInput','It happens in chloroplasts inside leaf cells, where light energy is converted into chemical energy stored in glucose.')
+    pg.click('[data-action="send"]'); pg.wait_for_timeout(5000)
+    print('pills2:', pg.eval_on_selector_all('.pill','els=>els.map(e=>e.textContent)'))
+    pg.screenshot(path=out+'/04b-third-answer.png')
+    pg.click('[data-action="map"]'); pg.wait_for_timeout(600); pg.evaluate('window.scrollTo(0,0)'); pg.wait_for_timeout(300)
+    print('score:', pg.inner_text('.score-num'))
+    pg.screenshot(path=out+'/05-map.png')
+    pg.click('[data-action="quiz"]'); pg.wait_for_timeout(500)
+    for i in range(3):
+        q=pg.inner_text('.card h2 + p')
+        print('quiz q:',q)
+        target=None
+        for k,v in ANSWERS.items():
+            if k in q: target=v
+        choices=pg.eval_on_selector_all('#choices .choice','els=>els.map(e=>e.textContent)')
+        idx=choices.index(target) if target in choices else 0
+        pg.click(f'#choices .choice >> nth={idx}'); pg.wait_for_timeout(400)
+        pg.screenshot(path=f'{out}/06-quiz-{i+1}.png')
+        pg.click('[data-action="nextq"]'); pg.wait_for_timeout(400)
+    pg.screenshot(path=out+'/07-quiz-done.png')
+    print('quiz heading:', pg.inner_text('h1'), 'errors:', errors)
+    b.close()

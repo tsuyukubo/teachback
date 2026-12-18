@@ -1,5 +1,6 @@
 /* TeachBack topic library — curated concept graphs, misconceptions and quizzes.
-   Written for Ryze Hacks 2026 (10–17 Dec 2026). All content is original. */
+   Built for Ryze Hacks 2026. Misconception triggers are contiguous phrases
+   matched per clause with negation awareness (see engine.js). */
 (function (root, factory) {
   if (typeof module !== 'undefined' && module.exports) { module.exports = factory(); }
   else { root.TeachBackTopics = factory(); }
@@ -21,14 +22,17 @@ const TOPICS = [
       { id: 'energy', label: 'Light to chemical energy', summary: 'Light energy is converted into chemical energy stored in glucose.', keywords: ['light energy', 'chemical energy', 'converted', 'convert', 'stored', 'store'], ask: "Energy can't just appear — so where does the energy in the sugar come from?", hint: 'Energy changes form: light becomes chemical.' }
     ],
     misconceptions: [
-      { id: 'soil-food', triggers: [['soil', 'food'], ['eat', 'soil'], ['soil', 'eat']], say: 'Hold on — if plants get food from the soil, why do they need sunlight at all? What would happen to a plant kept in the dark but in rich soil?', fix: 'Plants make their own food (glucose) from sunlight, water and CO2. Soil gives them water and minerals — not food.', concept: 'glucose' },
-      { id: 'breathe-backwards', triggers: [['breathe', 'oxygen'], ['breathe in', 'oxygen']], say: "Wait, I thought plants breathe in CO2 and breathe out oxygen — is that backwards? What do they take in during the day?", fix: 'In daylight plants take in CO2 and release oxygen. (They also respire like us, but photosynthesis dominates.)', concept: 'inputs' },
-      { id: 'night', triggers: [['night', 'photosynthesis'], ['dark', 'photosynthesis']], say: 'Can photosynthesis happen at night? What would power it without light?', fix: 'Photosynthesis needs light — it stops in the dark.', concept: 'light' }
+      { id: 'soil-food', triggers: [['eat dirt'], ['eats dirt'], ['feed on the soil'], ['food comes from soil'], ['meals from dirt'], ['food from the soil'], ['food from soil'], ['eat soil'], ['eats soil'], ['soil feeds'], ['absorb food from'], ['food comes from the soil']], say: 'Hold on — if plants get food from the soil, why do they need sunlight at all? What would happen to a plant kept in the dark but in rich soil?', fix: 'Plants make their own food (glucose) from sunlight, water and CO2. Soil gives them water and minerals — not food.', concept: 'glucose' },
+      { id: 'breathe-backwards', triggers: [['breathe in oxygen'], ['breathes in oxygen'], ['inhale oxygen'], ['inhales oxygen'], ['take in oxygen and release carbon']], say: "Wait, I thought plants breathe in CO2 and breathe out oxygen — is that backwards? What do they take in during the day?", fix: 'In daylight plants take in CO2 and release oxygen. (They also respire like us, but photosynthesis dominates.)', concept: 'inputs' },
+      { id: 'night', triggers: [['photosynthesis at night'], ['photosynthesize at night'], ['photosynthesis in the dark'], ['photosynthesis happens at night'], ['photosynthesis during the night']], say: 'Can photosynthesis happen at night? What would power it without light?', fix: 'Photosynthesis needs light — it stops in the dark.', concept: 'light' }
     ],
     quiz: [
       { q: 'What is the main product of photosynthesis that the plant uses as food?', choices: ['Oxygen', 'Glucose', 'Carbon dioxide', 'Chlorophyll'], answer: 1, explain: 'Glucose is the sugar the plant makes and stores as chemical energy.', concept: 'glucose' },
       { q: 'Where does the oxygen released by a plant come from?', choices: ['Carbon dioxide', 'The soil', 'Water molecules', 'Sunlight'], answer: 2, explain: "The O2 comes from splitting water molecules; the CO2's oxygen ends up in the glucose.", concept: 'oxygen' },
-      { q: 'Which pigment captures sunlight in a leaf?', choices: ['Melanin', 'Carotene', 'Chlorophyll', 'Hemoglobin'], answer: 2, explain: 'Chlorophyll is the green pigment that absorbs light for photosynthesis.', concept: 'light' }
+      { q: 'Which pigment captures sunlight in a leaf?', choices: ['Melanin', 'Carotene', 'Chlorophyll', 'Hemoglobin'], answer: 2, explain: 'Chlorophyll is the green pigment that absorbs light for photosynthesis.', concept: 'light' },
+      { q: 'What two things does a plant take in for photosynthesis?', choices: ['Oxygen and soil', 'Water and carbon dioxide', 'Glucose and sunlight', 'Minerals and oxygen'], answer: 1, explain: 'Water comes up from the roots and carbon dioxide enters from the air.', concept: 'inputs' },
+      { q: 'Inside a leaf cell, where does photosynthesis happen?', choices: ['In the nucleus', 'In chloroplasts', 'In the roots', 'In the cell wall'], answer: 1, explain: 'Chloroplasts are the tiny green structures that hold the chlorophyll.', concept: 'where' },
+      { q: 'The energy stored in glucose originally came from…', choices: ['The soil', 'Water', 'Sunlight', 'Oxygen'], answer: 2, explain: 'Light energy is converted into chemical energy stored in glucose.', concept: 'energy' }
     ],
     stretch: 'If a plant is kept under green light only, would it photosynthesize well? Why or why not?'
   },
@@ -47,14 +51,17 @@ const TOPICS = [
       { id: 'friction', label: 'Friction opposes motion', summary: 'Friction opposes motion and is why sliding objects slow down.', keywords: ['friction', 'oppose', 'slow', 'surface', 'rough'], ask: 'Why does a hockey puck slide so far on ice but a box stops quickly on carpet?', hint: 'Something invisible grabs the sliding object — what is it?' }
     ],
     misconceptions: [
-      { id: 'heavy-falls', triggers: [['heavier', 'fall', 'faster'], ['heavy', 'falls', 'fast'], ['heavier', 'falls', 'faster']], say: 'So a heavy ball falls faster than a light one? What about a hammer and a feather dropped on the Moon?', fix: 'In free fall with no air, all objects accelerate at the same rate. Air resistance is what makes feathers fall slowly.', concept: 'fma' },
-      { id: 'force-move', triggers: [['force', 'keep', 'moving'], ['need', 'force', 'move'], ['force', 'keep', 'move']], say: "Do you need a constant push to keep something moving? What happens in deep space, where there is no friction?", fix: "No — Newton's first law: without friction, a moving object keeps moving with no force needed.", concept: 'inertia' },
-      { id: 'cancel', triggers: [['cancel', 'out'], ['cancel', 'each other']], say: 'If action and reaction cancel out, how does anything ever move?', fix: 'They act on different objects, so they never cancel for a single object.', concept: 'action' }
+      { id: 'heavy-falls', triggers: [['heavier objects fall faster'], ['heavy objects fall faster'], ['heavier fall faster'], ['heavier falls faster'], ['heavy ball falls faster'], ['heavier things fall faster'], ['fall quicker'], ['falls quicker'], ['heavier', 'fall quicker'], ['drop faster'], ['drops faster'], ['weighs more', 'faster']], say: 'So a heavy ball falls faster than a light one? What about a hammer and a feather dropped on the Moon?', fix: 'In free fall with no air, all objects accelerate at the same rate. Air resistance is what makes feathers fall slowly.', concept: 'fma' },
+      { id: 'force-move', triggers: [['force to keep', 'moving'], ['constant force', 'moving'], ['force keeps it moving'], ['push to keep', 'moving'], ['force is needed to keep']], say: "Do you need a constant push to keep something moving? What happens in deep space, where there is no friction?", fix: "No — Newton's first law: without friction, a moving object keeps moving with no force needed.", concept: 'inertia' },
+      { id: 'cancel', unless: ['balanced', 'net force', 'equally', 'equal pushes', 'two people push'], triggers: [['action and reaction', 'cancel'], ['cancel out'], ['cancel each other'], ['forces cancel']], say: 'If action and reaction cancel out, how does anything ever move?', fix: 'They act on different objects, so they never cancel for a single object.', concept: 'action' }
     ],
     quiz: [
       { q: 'A 2 kg object accelerates at 3 m/s². What force is acting on it?', choices: ['1.5 N', '5 N', '6 N', '9 N'], answer: 2, explain: 'F = m × a = 2 × 3 = 6 N.', concept: 'fma' },
       { q: 'An astronaut pushes a wall in space and floats backwards. Why?', choices: ['The wall is magnetic', 'Action and reaction', 'Gravity pulls them back', 'Friction with the air'], answer: 1, explain: 'The astronaut pushes the wall; the wall pushes the astronaut back with an equal force.', concept: 'action' },
-      { q: 'A car cruises at a steady speed on a flat road. The net force on it is…', choices: ['Zero', 'Equal to the engine force', 'Equal to the friction force', 'Always forward'], answer: 0, explain: 'Steady speed means no acceleration, so the forces are balanced and the net force is zero.', concept: 'netforce' }
+      { q: 'A car cruises at a steady speed on a flat road. The net force on it is…', choices: ['Zero', 'Equal to the engine force', 'Equal to the friction force', 'Always forward'], answer: 0, explain: 'Steady speed means no acceleration, so the forces are balanced and the net force is zero.', concept: 'netforce' },
+      { q: 'A puck slides on perfectly smooth ice with no friction. It will…', choices: ['Slow down and stop', 'Keep moving at the same speed', 'Speed up', 'Move in a circle'], answer: 1, explain: 'Inertia: with no net force, motion does not change.', concept: 'inertia' },
+      { q: 'On the Moon, compared with Earth, your mass and weight…', choices: ['Both decrease', 'Mass stays the same, weight decreases', 'Mass decreases, weight stays the same', 'Both stay the same'], answer: 1, explain: 'Mass is the amount of matter; weight depends on gravity, which is weaker on the Moon.', concept: 'massweight' },
+      { q: 'Why does a sliding box eventually stop on carpet?', choices: ['Gravity pulls it down', 'It runs out of force', 'Friction opposes its motion', 'The carpet absorbs its mass'], answer: 2, explain: 'Friction between the surfaces opposes the motion and slows the box.', concept: 'friction' }
     ],
     stretch: 'A rocket in deep space fires its engine for 10 seconds, then stops. What happens to its speed after the engine stops?'
   },
@@ -73,14 +80,17 @@ const TOPICS = [
       { id: 'notfound', label: 'Empty range = not there', summary: 'If the search range becomes empty, the item is not in the list.', keywords: ['empty', 'not found', 'absent', 'missing', 'no more'], ask: "How do you know the item isn't there at all, instead of just not found yet?", hint: 'At some point there is nothing left to check.' }
     ],
     misconceptions: [
-      { id: 'any-list', triggers: [['any', 'list'], ['unsorted'], ['not', 'sorted']], say: 'So binary search works on any list, sorted or not? What happens if the middle comparison points you the wrong way?', fix: 'The halving logic assumes sorted order. On an unsorted list it can wrongly discard the half containing the answer.', concept: 'sorted' },
-      { id: 'checks-every', triggers: [['every', 'element'], ['each', 'element']], say: 'Does binary search look at every element? Then how is it faster than checking one by one?', fix: 'It checks only about log2(n) elements — it skips whole halves at a time.', concept: 'halve' },
-      { id: 'always-fast', triggers: [['always', 'fast'], ['instant']], say: 'Is binary search always fast? What if the list is not sorted and you have to sort it first?', fix: 'Sorting costs O(n log n) — binary search only pays off when the list is already sorted or searched many times.', concept: 'logn' }
+      { id: 'any-list', unless: ['must sort', 'sort it first', 'needs sorting', 'has to be sorted'], triggers: [['any list'], ['works on unsorted'], ['even on an unsorted'], ['on an unsorted list'], ['shuffled list'], ['shuffled deck'], ['shuffled data'], ['no need to sort'], ['work on unsorted'], ['unsorted list works'], ['list that is not sorted'], ['not sorted list'], ['any order']], say: 'So binary search works on any list, sorted or not? What happens if the middle comparison points you the wrong way?', fix: 'The halving logic assumes sorted order. On an unsorted list it can wrongly discard the half containing the answer.', concept: 'sorted' },
+      { id: 'checks-every', unless: ['linear search checks', 'linear search check', 'linear search looks'], triggers: [['every element'], ['each element'], ['all the elements'], ['every item'], ['each item'], ['all the items'], ['looks at all']], say: 'Does binary search look at every element? Then how is it faster than checking one by one?', fix: 'It checks only about log2(n) elements — it skips whole halves at a time.', concept: 'halve' },
+      { id: 'always-fast', triggers: [['always fast'], ['always faster'], ['always the fastest'], ['always instant'], ['instantly', 'always']], say: 'Is binary search always fast? What if the list is not sorted and you have to sort it first?', fix: 'Sorting costs O(n log n) — binary search only pays off when the list is already sorted or searched many times.', concept: 'logn' }
     ],
     quiz: [
       { q: 'A sorted list has 1,000 items. Roughly how many steps does binary search need at most?', choices: ['10', '100', '500', '1,000'], answer: 0, explain: '2^10 = 1,024, so about 10 halvings cover 1,000 items.', concept: 'logn' },
       { q: 'Binary search on [2, 5, 9, 14, 20, 31] for target 14. Which value is checked first?', choices: ['2', '5', '9', '14'], answer: 2, explain: 'The middle of 6 items is index 2, value 9. 14 is bigger, so we go right.', concept: 'decide' },
-      { q: 'Why can’t binary search reliably find 7 in [1, 9, 4, 2, 8]?', choices: ['The list is too short', 'It checks every element anyway', 'The halving assumes the list is sorted', 'It needs a bigger target'], answer: 2, explain: 'Each comparison decides which half to discard — that only makes sense in sorted order.', concept: 'sorted' }
+      { q: 'Why can’t binary search reliably find 7 in [1, 9, 4, 2, 8]?', choices: ['The list is too short', 'It checks every element anyway', 'The halving assumes the list is sorted', 'It needs a bigger target'], answer: 2, explain: 'Each comparison decides which half to discard — that only makes sense in sorted order.', concept: 'sorted' },
+      { q: 'After one comparison in binary search, how much of the list can you discard?', choices: ['One item', 'About half', 'Nothing yet', 'All but one item'], answer: 1, explain: 'Each step discards half of the remaining list.', concept: 'halve' },
+      { q: 'Why is binary search so much faster than linear search on a big sorted list?', choices: ['It checks items in a smarter order one by one', 'It halves the search space every step instead of checking each item', 'It uses a faster computer', 'It guesses the answer'], answer: 1, explain: 'Linear search checks item by item; binary search throws away half each step.', concept: 'vslinear' },
+      { q: 'How does binary search know the target is not in the list?', choices: ['It checks the last item twice', 'The search range becomes empty', 'It asks the user', 'It never knows'], answer: 1, explain: 'When nothing is left to check, the item is not there.', concept: 'notfound' }
     ],
     stretch: 'How would you adapt binary search to find a word in a dictionary when you can only open random pages?'
   },
@@ -99,13 +109,16 @@ const TOPICS = [
       { id: 'real', label: 'Real markets', summary: 'The model explains real markets: ticket scalping, rent controls and food prices.', keywords: ['tickets', 'rent', 'scalping', 'real', 'example'], ask: 'Why do concert tickets sell out instantly and then appear for triple the price online?', hint: 'Think about a price set below what buyers would pay.' }
     ],
     misconceptions: [
-      { id: 'price-demand-up', triggers: [['higher price', 'more demand'], ['expensive', 'more people want'], ['higher price', 'more people']], say: 'So a higher price makes more people want to buy? What about luxury brands — is that the same thing?', fix: "Normally a higher price means a lower quantity demanded. Luxury 'snob' effects are the rare exception, not the rule.", concept: 'demand' },
-      { id: 'fair', triggers: [['equilibrium', 'fair'], ['fair price']], say: "Is the equilibrium price the 'fair' price? Who decides what's fair?", fix: 'Equilibrium just means supply equals demand — it says nothing about fairness.', concept: 'equilibrium' }
+      { id: 'price-demand-up', triggers: [['higher prices increase demand'], ['higher price', 'more demand'], ['higher price', 'more people'], ['expensive', 'more people want'], ['price rises', 'demand rises'], ['price goes up', 'demand goes up']], say: 'So a higher price makes more people want to buy? What about luxury brands — is that the same thing?', fix: "Normally a higher price means a lower quantity demanded. Luxury 'snob' effects are the rare exception, not the rule.", concept: 'demand' },
+      { id: 'fair', triggers: [['equilibrium', 'fair'], ['fair price', 'equilibrium']], say: "Is the equilibrium price the 'fair' price? Who decides what's fair?", fix: 'Equilibrium just means supply equals demand — it says nothing about fairness.', concept: 'equilibrium' }
     ],
     quiz: [
       { q: 'The price of coffee rises. What usually happens to the quantity demanded?', choices: ['It rises', 'It falls', 'It stays the same', 'It becomes zero'], answer: 1, explain: 'Higher price, lower quantity demanded — the demand curve slopes down.', concept: 'demand' },
       { q: 'A new tax raises production costs. What happens to the supply curve?', choices: ['It shifts left', 'It shifts right', 'It moves along itself', 'It disappears'], answer: 0, explain: 'Higher costs mean less supplied at every price — the whole curve shifts left.', concept: 'shifts' },
-      { q: 'A price set below equilibrium causes…', choices: ['A surplus', 'A shortage', 'Equilibrium', 'No change'], answer: 1, explain: 'At a low price buyers want more than sellers offer, so shelves empty.', concept: 'shortage' }
+      { q: 'A price set below equilibrium causes…', choices: ['A surplus', 'A shortage', 'Equilibrium', 'No change'], answer: 1, explain: 'At a low price buyers want more than sellers offer, so shelves empty.', concept: 'shortage' },
+      { q: 'The price of handmade bracelets triples. Sellers will usually…', choices: ['Make fewer', 'Make more', 'Stop selling', 'Lower quality only'], answer: 1, explain: 'A higher price makes supplying more attractive, so quantity supplied rises.', concept: 'supply' },
+      { q: 'At the equilibrium price…', choices: ['Everyone is happy with the price', 'Quantity supplied equals quantity demanded', 'There is a shortage', 'The government sets the price'], answer: 1, explain: 'Equilibrium is where supply meets demand and the market clears.', concept: 'equilibrium' },
+      { q: 'Concert tickets sell out instantly, then appear online for triple the price. The original price was…', choices: ['Above equilibrium', 'Below equilibrium', 'Exactly at equilibrium', 'Set by scalpers'], answer: 1, explain: 'Priced below equilibrium, demand far exceeded supply — a shortage scalpers exploit.', concept: 'real' }
     ],
     stretch: 'A city caps rent below equilibrium. Who benefits in the short run — and what happens to the housing supply over ten years?'
   },
@@ -124,14 +137,17 @@ const TOPICS = [
       { id: 'sundriven', label: 'The Sun drives it', summary: "The Sun's energy drives the whole cycle, and the water is the same water, reused forever.", keywords: ['sun', 'energy', 'drives', 'cycle', 'reused', 'same water'], ask: 'Is rainwater brand-new water? Where did it come from?', hint: 'The water in rain has been around for a very, very long time.' }
     ],
     misconceptions: [
-      { id: 'new-water', triggers: [['new water'], ['brand new']], say: 'So rain is new water that never existed before? Then where does old water go?', fix: "Earth's water is recycled — the water you drink may once have been drunk by a dinosaur.", concept: 'sundriven' },
-      { id: 'clouds-smoke', triggers: [['clouds', 'smoke'], ['clouds', 'steam']], say: "Are clouds smoke? What's the difference between smoke and a cloud?", fix: 'Clouds are tiny liquid water droplets (or ice crystals), not smoke.', concept: 'condensation' },
-      { id: 'disappears', triggers: [['disappears'], ['vanishes'], ['gone forever']], say: 'When a puddle dries up, is the water gone forever?', fix: 'It evaporates into the air as invisible vapor — still water, just in another form.', concept: 'evaporation' }
+      { id: 'new-water', triggers: [['rain is new water'], ['new water', 'rain'], ['brand new water'], ['water is created'], ['creates new water'], ['rain is new']], say: 'So rain is new water that never existed before? Then where does old water go?', fix: "Earth's water is recycled — the water you drink may once have been drunk by a dinosaur.", concept: 'sundriven' },
+      { id: 'clouds-smoke', triggers: [['clouds are smoke'], ['clouds are steam'], ['cloud is smoke'], ['clouds made of smoke'], ['clouds are made of steam']], say: "Are clouds smoke? What's the difference between smoke and a cloud?", fix: 'Clouds are tiny liquid water droplets (or ice crystals), not smoke.', concept: 'condensation' },
+      { id: 'disappears', triggers: [['gone forever'], ['water disappears forever'], ['disappears forever'], ['water vanishes'], ['water is destroyed']], say: 'When a puddle dries up, is the water gone forever?', fix: 'It evaporates into the air as invisible vapor — still water, just in another form.', concept: 'evaporation' }
     ],
     quiz: [
       { q: 'What provides the energy that drives the water cycle?', choices: ['The Moon', 'The Sun', 'The wind', "Earth's core"], answer: 1, explain: 'Solar heat evaporates water and powers the whole cycle.', concept: 'sundriven' },
       { q: 'Condensation is…', choices: ['Liquid turning into gas', 'Gas turning into liquid', 'Solid turning into liquid', 'Liquid turning into solid'], answer: 1, explain: 'Water vapor cools and condenses back into liquid droplets.', concept: 'condensation' },
-      { q: 'Water that soaks into the ground is called…', choices: ['Runoff', 'Groundwater', 'Precipitation', 'Transpiration'], answer: 1, explain: 'It collects underground as groundwater.', concept: 'collection' }
+      { q: 'Water that soaks into the ground is called…', choices: ['Runoff', 'Groundwater', 'Precipitation', 'Transpiration'], answer: 1, explain: 'It collects underground as groundwater.', concept: 'collection' },
+      { q: 'Evaporation is…', choices: ['Gas turning into liquid', 'Liquid turning into gas', 'Rain falling', 'Water soaking into soil'], answer: 1, explain: 'Heat turns liquid water into invisible water vapor.', concept: 'evaporation' },
+      { q: 'Transpiration is water vapor released by…', choices: ['Oceans', 'Plant leaves', 'Clouds', 'Rivers'], answer: 1, explain: 'Plants release water vapor from their leaves into the air.', concept: 'transpiration' },
+      { q: 'Rain, snow and hail are all forms of…', choices: ['Condensation', 'Evaporation', 'Precipitation', 'Collection'], answer: 2, explain: 'When droplets grow heavy enough they fall as precipitation.', concept: 'precipitation' }
     ],
     stretch: 'If the Earth suddenly got much colder, how would the water cycle change?'
   },
@@ -150,14 +166,17 @@ const TOPICS = [
       { id: 'clientserver', label: 'Clients ask, servers answer', summary: 'Your device, the client, asks; a server answers. The web is millions of such conversations.', keywords: ['client', 'server', 'ask', 'answer', 'request'], ask: 'Is the internet one giant computer, or something else?', hint: 'Think about who asks and who answers.' }
     ],
     misconceptions: [
-      { id: 'one-computer', triggers: [['one big computer'], ['giant computer'], ['single computer'], ['one huge computer']], say: 'So the internet is one huge computer somewhere? Then what happens if it breaks?', fix: 'The internet is a network of millions of computers — there is no single machine to break.', concept: 'clientserver' },
-      { id: 'wifi-internet', triggers: [['wifi', 'internet'], ['wi-fi', 'internet']], say: 'If Wi-Fi is the internet, why can you have Wi-Fi with no internet connection?', fix: 'Wi-Fi is just the wireless link to your router. The internet is the global network beyond it.', concept: 'routers' },
-      { id: 'dns-stores', triggers: [['dns', 'stores'], ['dns', 'where websites']], say: 'Does DNS store the actual websites? Then what do servers do?', fix: 'DNS is only a phone book — it maps names to addresses. Servers store the actual pages.', concept: 'dns' }
+      { id: 'one-computer', triggers: [['one big computer'], ['giant computer'], ['single computer'], ['one huge computer'], ['one giant computer'], ['single machine'], ['one single computer']], say: 'So the internet is one huge computer somewhere? Then what happens if it breaks?', fix: 'The internet is a network of millions of computers — there is no single machine to break.', concept: 'clientserver' },
+      { id: 'wifi-internet', triggers: [['wifi is the internet'], ['wi fi is the internet'], ['wifi is internet'], ['wi fi is internet']], say: 'If Wi-Fi is the internet, why can you have Wi-Fi with no internet connection?', fix: 'Wi-Fi is just the wireless link to your router. The internet is the global network beyond it.', concept: 'routers' },
+      { id: 'dns-stores', triggers: [['dns stores'], ['dns store'], ['dns holds the websites'], ['dns contains the websites'], ['dns hosts'], ['dns stores all']], say: 'Does DNS store the actual websites? Then what do servers do?', fix: 'DNS is only a phone book — it maps names to addresses. Servers store the actual pages.', concept: 'dns' }
     ],
     quiz: [
       { q: 'What does DNS do?', choices: ['Stores websites', 'Translates names into IP addresses', 'Speeds up Wi-Fi', 'Encrypts your data'], answer: 1, explain: 'DNS is the internet’s phone book: names in, IP addresses out.', concept: 'dns' },
       { q: 'A message sent over the internet is split into…', choices: ['Packets', 'Bytes only', 'Cables', 'Signals'], answer: 0, explain: 'Data travels as packets, which are reassembled at the destination.', concept: 'packets' },
-      { q: 'Your laptop asks a server for a page. Your laptop is the…', choices: ['Server', 'Router', 'Client', 'DNS'], answer: 2, explain: 'The client asks; the server answers.', concept: 'clientserver' }
+      { q: 'Your laptop asks a server for a page. Your laptop is the…', choices: ['Server', 'Router', 'Client', 'DNS'], answer: 2, explain: 'The client asks; the server answers.', concept: 'clientserver' },
+      { q: 'An IP address is like…', choices: ['A password', 'A postal address for a device', 'A website name', 'A cable'], answer: 1, explain: 'It identifies where data should be delivered.', concept: 'ip' },
+      { q: 'What do routers do with packets?', choices: ['Store websites', 'Forward them hop by hop toward their destination', 'Translate names', 'Encrypt them'], answer: 1, explain: 'Routers pass packets along the path to their destination.', concept: 'routers' },
+      { q: 'When you click a link, your browser sends the server a…', choices: ['Packet storm', 'HTTP request', 'DNS record', 'IP address'], answer: 1, explain: 'HTTP is the request-and-response language of browsers and servers.', concept: 'http' }
     ],
     stretch: 'If one undersea cable is cut, does the internet break? Why can your message still arrive?'
   }

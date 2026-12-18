@@ -2,8 +2,8 @@
    The AI model (all-MiniLM-L6-v2) runs entirely in the browser via
    Transformers.js. It is loaded from ./vendor/ when present (offline build),
    otherwise from the jsDelivr CDN. If neither works, the whole teach-back
-   loop still runs on the keyword engine ("basic mode"). No data ever leaves
-   the device. */
+   loop still runs on the keyword engine ("basic mode"). Explanations are
+   never sent to a server. */
 (function () {
   'use strict';
   const E = window.TeachBackEngine;
@@ -23,7 +23,7 @@
     else if (aiMode === 'local' || aiMode === 'cdn') {
       b.textContent = 'AI ready · on-device';
       b.className = 'badge ok';
-      b.title = 'Nova understands meaning with a small transformer (all-MiniLM-L6-v2) running in your browser. No data leaves this device.';
+      b.title = 'Nova understands meaning with a small transformer (all-MiniLM-L6-v2) running in your browser. Your explanations are never sent to a server.';
     } else {
       b.textContent = 'Basic mode · keywords only';
       b.className = 'badge basic';
@@ -83,7 +83,7 @@
   const S = {
     view: 'home', topic: null, messages: [], studentTexts: [],
     coverage: {}, found: [], addressed: [], asked: [],
-    quiz: null, quizIdx: 0, quizScore: 0, quizAnswered: false
+    quiz: null, quizIdx: 0, quizScore: 0, quizAnswered: false, gapCount: 0, doneCount: 0, busy: false
   };
 
   function esc(s) {
@@ -139,11 +139,11 @@
     }).join('');
     app.innerHTML =
       '<h1>Learn it by <span style="color:var(--accent)">teaching it.</span></h1>' +
-      '<p class="lede">Most study tools quiz you. TeachBack flips it: <b>you</b> teach Nova, an AI student who knows nothing. Explaining exposes the gaps in your own understanding — and Nova asks exactly the questions that find them.</p>' +
+      '<p class="lede">Most study tools quiz you. TeachBack flips it: <b>you</b> teach Nova, an AI student who knows nothing. Explaining exposes the gaps in your own understanding — and Nova asks questions aimed at finding them.</p>' +
       '<div class="steps">' +
       '<div class="card step"><b>1 · Pick a topic</b><p>Six school topics, or paste your own key points for any subject.</p></div>' +
       '<div class="card step"><b>2 · Teach Nova</b><p>Explain in your own words. Nova checks what you covered — and what you skipped.</p></div>' +
-      '<div class="card step"><b>3 · See your map</b><p>A mastery map of every key idea, plus a 3-question quiz on your weakest spots.</p></div>' +
+      '<div class="card step"><b>3 · See your map</b><p>A mastery map of every key idea, plus a 3-question quiz chosen from your weakest ideas.</p></div>' +
       '</div>' +
       '<h2>Pick a topic to teach</h2><div class="grid">' + cards + '</div>' +
       '<h2>Or teach your own topic</h2>' +
@@ -151,10 +151,11 @@
       '<input type="text" id="customTitle" placeholder="e.g. How volcanoes erupt" maxlength="80">' +
       '<label class="small muted" for="customLines" style="display:block;margin-top:10px">Key points — one per line (3–8)</label>' +
       '<textarea id="customLines" rows="5" placeholder="Magma rises because it is less dense than the rock around it.\nPressure builds until gas escapes explosively.\n…"></textarea>' +
-      '<div class="row mt"><button class="btn" data-action="custom">Start teaching</button></div>' +
-      '<p class="small muted">Nova will quiz you on exactly these points. Nothing is uploaded anywhere.</p></div>' +
+      '<div class="row mt"><button class="btn" data-action="custom">Start teaching</button>' +
+      '<span class="small" id="customError" role="alert" style="color:var(--bad);font-weight:700"></span></div>' +
+      '<p class="small muted">Nova will build a cloze quiz from these points. Your text stays in this browser tab.</p></div>' +
       '<h2>How Nova understands you</h2>' +
-      '<p class="muted">Nova runs a small transformer model (all-MiniLM-L6-v2) <b>in your browser</b> to judge whether your explanation really covers each key idea — not just whether you used the right keywords. No account, no server, no data leaves this device. If the model can’t load, Nova falls back to keyword matching and still works.</p>';
+      '<p class="muted">Nova runs a small transformer model (all-MiniLM-L6-v2) <b>in your browser</b> to judge whether your explanation really covers each key idea — not just whether you used the right keywords. The first visit downloads the model; after that, your explanations are never sent to a server. No account needed. If the model can’t load, Nova falls back to keyword matching and still works.</p>';
   }
 
   function startTopic(topic) {
@@ -165,6 +166,7 @@
     topic.concepts.forEach(function (c) { S.coverage[c.id] = { score: 0, kw: 0, emb: null, band: 'missing' }; });
     S.found = []; S.addressed = []; S.asked = [];
     S.quiz = null; S.quizIdx = 0; S.quizScore = 0; S.quizAnswered = false;
+    S.gapCount = 0; S.doneCount = 0;
     renderTeach();
   }
 
@@ -178,7 +180,7 @@
     }).join('');
   }
 
-  function renderTeach() {
+  function renderTeach(focusInput) {
     S.view = 'teach';
     const msgs = S.messages.map(function (m) {
       if (m.from === 'nova') {
@@ -192,15 +194,19 @@
       '<h1 style="margin:0;font-size:1.4rem">' + esc(S.topic.title) + '</h1>' +
       '<span class="subject" style="color:var(--muted);font-size:.85rem">' + esc(S.topic.subject) + '</span></div>' +
       '<div class="teach mt"><div class="card"><h3 style="margin-top:0">Key ideas Nova should learn</h3>' + conceptListHTML() + '</div>' +
-      '<div class="card"><div class="chat" id="chat">' + msgs + '</div>' +
+      '<div class="card"><div class="chat" id="chat" aria-label="Conversation with Nova">' + msgs + '</div>' +
       '<div class="composer mt">' +
+      '<label class="small muted" for="teachInput">Your explanation</label>' +
       '<textarea id="teachInput" rows="3" placeholder="' + (firstTurn ? 'Explain it in your own words…' : 'Answer Nova’s question…') + '"></textarea>' +
       '<div class="row"><button class="btn" data-action="send">' + (firstTurn ? 'Teach Nova' : 'Send') + '</button>' +
       (firstTurn ? '' : '<button class="btn ghost" data-action="hint">Give me a hint</button>') +
-      '<button class="btn ghost" data-action="map">See my mastery map →</button></div>' +
+      '<button class="btn ghost" data-action="map">See my mastery map →</button>' +
+      '<span class="small muted">Ctrl/⌘ + Enter to send</span></div>' +
       '</div></div></div>';
-    const ta = document.getElementById('teachInput');
-    if (ta) ta.focus();
+    if (focusInput !== false) {
+      const ta = document.getElementById('teachInput');
+      if (ta) ta.focus();
+    }
   }
 
   function renderMap() {
@@ -225,11 +231,12 @@
     app.innerHTML =
       '<div class="row"><button class="btn ghost small" data-action="teach">← Back to teaching</button>' +
       '<h1 style="margin:0;font-size:1.4rem">Your mastery map · ' + esc(S.topic.title) + '</h1></div>' +
-      '<div class="card mt"><div class="score-line"><span class="score-num">' + score + '</span><span><b>Teach-back score</b><br><span class="muted">' + verdict + '</span></span></div></div>' +
+      '<div class="card mt"><div class="score-line"><span class="score-num">' + score + '<span class="score-max"> / 100</span></span><span><b>Teach-back score</b> <span class="muted small">(average coverage of the key ideas)</span><br><span class="muted">' + verdict + '</span></span></div>' +
+      '<div class="bar score-bar" role="progressbar" aria-valuenow="' + score + '" aria-valuemin="0" aria-valuemax="100" aria-label="Teach-back score"><span class="covered" style="width:' + score + '%"></span></div></div>' +
       '<div class="map-grid">' + cards + '</div>' +
       (callouts ? '<h2>Misconceptions spotted</h2>' + callouts : '') +
       '<div class="row mt"><button class="btn" data-action="quiz">Take the 3-question quiz</button>' +
-      '<button class="btn ghost" data-action="teach">Keep teaching the gaps</button>' +
+      '<button class="btn ghost" data-action="teach">' + (score >= 100 ? 'Back to Nova' : 'Keep teaching the gaps') + '</button>' +
       '<button class="btn ghost" data-action="home">Choose another topic</button></div>';
   }
 
@@ -243,6 +250,13 @@
 
   function renderQuiz() {
     S.view = 'quiz';
+    if (!S.quiz || !S.quiz.length) {
+      app.innerHTML = '<h1>No quiz questions could be built</h1>' +
+        '<p class="lede">Your key points were too short to blank out a term. Add a little more detail to each point and try again.</p>' +
+        '<div class="row mt"><button class="btn ghost" data-action="teach">Back to teaching</button>' +
+        '<button class="btn ghost" data-action="home">Choose another topic</button></div>';
+      return;
+    }
     if (S.quizIdx >= S.quiz.length) {
       const pct = Math.round(S.quizScore / S.quiz.length * 100);
       app.innerHTML =
@@ -262,7 +276,7 @@
     app.innerHTML =
       '<div class="row"><button class="btn ghost small" data-action="map">← Mastery map</button>' +
       '<h1 style="margin:0;font-size:1.4rem">Quick check · ' + esc(S.topic.title) + '</h1></div>' +
-      '<div class="card mt"><div class="progress-dots">' + dots + '</div>' +
+      '<div class="card mt"><div class="progress-dots" aria-hidden="true">' + dots + '</div>' +
       '<h2>Question ' + (S.quizIdx + 1) + ' of ' + S.quiz.length + '</h2><p style="font-size:1.1rem">' + esc(q.q) + '</p>' +
       '<div id="choices">' + q.choices.map(function (c, i) {
         return '<button class="choice" data-action="answer" data-i="' + i + '">' + esc(c) + '</button>';
@@ -271,17 +285,39 @@
 
   /* ---------- teaching loop ---------- */
   async function submitTeaching() {
+    if (S.busy) return;
     const ta = document.getElementById('teachInput');
     const text = (ta.value || '').trim();
-    if (text.length < 3) { ta.focus(); return; }
+    if (text.length < 3) {
+      ta.setAttribute('aria-invalid', 'true');
+      ta.placeholder = 'Write a sentence or two first…';
+      ta.focus(); return;
+    }
+    ta.removeAttribute('aria-invalid');
+    S.busy = true;
     S.studentTexts.push(text);
     S.messages.push({ from: 'you', text: text });
     ta.value = '';
     renderTeach();
-    const btn = document.querySelector('[data-action="send"]');
-    if (btn) btn.disabled = true;
-    const res = await E.analyze(S.studentTexts.slice(-6), S.topic, embedTexts);
-    S.coverage = res.coverage;
+    const chat = document.getElementById('chat');
+    if (chat) {
+      chat.insertAdjacentHTML('beforeend',
+        '<div class="msg" id="thinking"><div class="avatar nova">N</div><div><div class="nova-name">Nova · your AI student</div><div class="bubble"><p>Nova is thinking…</p></div></div></div>');
+    }
+    document.querySelectorAll('[data-action="send"],[data-action="hint"],[data-action="map"],[data-action="home"]')
+      .forEach(function (b) { b.disabled = true; });
+    const composer = document.getElementById('teachInput');
+    if (composer) composer.setAttribute('aria-busy', 'true');
+    // Analyse the whole session (not just recent messages) and merge
+    // monotonically: once an idea is demonstrated it stays demonstrated,
+    // so answering Nova's questions can never make the map go backwards.
+    const res = await E.analyze(S.studentTexts, S.topic, embedTexts);
+    for (const c of S.topic.concepts) {
+      const prev = S.coverage[c.id] || { score: 0 };
+      const next = res.coverage[c.id];
+      if (next.score >= prev.score) S.coverage[c.id] = next;
+      else S.coverage[c.id] = { score: prev.score, kw: next.kw, emb: next.emb, band: E.band(prev.score) };
+    }
     for (const id of res.misconceptions) if (!S.found.includes(id)) S.found.push(id);
     const move = E.nextNovaMove(S.topic, {
       coverage: S.coverage, misconceptionsFound: S.found,
@@ -293,13 +329,32 @@
     } else if (move.type === 'question') {
       S.asked.push(move.concept.id);
       S.messages.push({ from: 'nova', text: move.concept.ask });
+    } else if (move.type === 'gap') {
+      S.gapCount++;
+      const names = move.gaps.map(function (c) { return '“' + c.label + '”'; }).join(', ');
+      const text = S.gapCount === 1
+        ? 'I’m still fuzzy on ' + names + ' — I don’t want to pretend I’ve got it. Try explaining ' + (move.gaps.length === 1 ? 'that one' : 'the first one') + ' once more in your own words, tap “Give me a hint”, or check your mastery map below.'
+        : 'Still fuzzy on ' + names + '. A hint might unlock it — or look at the mastery map and teach me just the missing piece.';
+      S.messages.push({ from: 'nova', text: text });
     } else if (move.type === 'stretch') {
       S.asked.push('__stretch__');
-      S.messages.push({ from: 'nova', text: 'Nice — you’ve covered the main ideas! One more, to stretch you: ' + move.question });
+      S.messages.push({ from: 'nova', text: 'Nice — you’ve covered every key idea! One more, to stretch you: ' + move.question });
     } else {
-      S.messages.push({ from: 'nova', text: 'I think I’ve actually got it now. Let’s look at your mastery map — tap “See my mastery map” below.' });
+      S.doneCount++;
+      S.messages.push({ from: 'nova', text: S.doneCount === 1
+        ? 'I think I’ve actually got it now — every key idea is covered. Let’s look at your mastery map — tap “See my mastery map” below.'
+        : 'That’s everything covered. The mastery map and quiz below are your victory lap.' });
     }
+    announce(S.messages[S.messages.length - 1].text);
+    S.busy = false;
+    const draft = (document.getElementById('teachInput') || {}).value || '';
     renderTeach();
+    if (draft) document.getElementById('teachInput').value = draft;
+  }
+
+  function announce(text) {
+    const live = document.getElementById('live');
+    if (live) { live.textContent = ''; setTimeout(function () { live.textContent = 'Nova: ' + text; }, 30); }
   }
 
   function giveHint() {
@@ -308,7 +363,10 @@
       .sort(function (a, b) { return (S.coverage[a.id].score || 0) - (S.coverage[b.id].score || 0); })[0]
       || S.topic.concepts[0];
     S.messages.push({ from: 'nova', text: 'Hint about "' + target.label + '": ' + target.hint });
-    renderTeach();
+    announce(S.messages[S.messages.length - 1].text);
+    renderTeach(false);
+    const hintBtn = document.querySelector('[data-action="hint"]');
+    if (hintBtn) hintBtn.focus();
   }
 
   /* ---------- events ---------- */
@@ -323,7 +381,7 @@
       const title = (document.getElementById('customTitle').value || '').trim();
       const lines = (document.getElementById('customLines').value || '').split('\n')
         .map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 2; });
-      if (lines.length < 3) { alert('Add at least 3 key points (one per line).'); return; }
+      if (lines.length < 3) { document.getElementById('customError').textContent = 'Add at least 3 key points (one per line).'; document.getElementById('customLines').focus(); return; }
       startTopic(customTopic(title, lines.slice(0, 8)));
     } else if (action === 'home') { renderHome(); }
     else if (action === 'teach') { renderTeach(); }
@@ -343,13 +401,15 @@
       const buttons = document.querySelectorAll('#choices .choice');
       buttons.forEach(function (b, i) {
         b.disabled = true;
-        if (i === q.answer) b.classList.add('correct');
+        if (i === q.answer) { b.classList.add('correct'); b.textContent += ' ✓'; }
         else if (i === chosen) b.classList.add('wrong');
       });
       if (chosen === q.answer) S.quizScore++;
       document.getElementById('feedback').innerHTML =
         '<p><b>' + (chosen === q.answer ? 'Correct.' : 'Not quite.') + '</b> ' + esc(q.explain) + '</p>' +
         '<button class="btn mt" data-action="nextq">' + (S.quizIdx + 1 >= S.quiz.length ? 'See my result' : 'Next question') + '</button>';
+      const nextBtn = document.querySelector('[data-action="nextq"]');
+      if (nextBtn) nextBtn.focus();
     } else if (action === 'nextq') {
       S.quizIdx++; S.quizAnswered = false; renderQuiz();
     }
