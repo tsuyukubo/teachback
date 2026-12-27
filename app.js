@@ -89,10 +89,23 @@
   function esc(s) {
     return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
-  function todayISO() { return new Date().toISOString().slice(0, 10); }
+  // Local-calendar dates (not UTC): toISOString() would shift the day for
+  // users east of UTC (e.g. JST mornings), breaking review reminders.
+  function localISO(d) {
+    const pad = function (n) { return String(n).padStart(2, '0'); };
+    return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
+  }
+  function todayISO() { return localISO(new Date()); }
   function tomorrowISO() {
     const d = new Date(); d.setDate(d.getDate() + 1);
-    return d.toISOString().slice(0, 10);
+    return localISO(d);
+  }
+  // After a view transition, move focus to the new heading instead of
+  // dropping it to <body>, so keyboard/screen-reader users keep their place.
+  function focusHeading() {
+    const h = app.querySelector('h1');
+    if (h) { h.setAttribute('tabindex', '-1'); h.focus({ preventScroll: true }); }
+    window.scrollTo(0, 0);
   }
   function lastScore(topicId) {
     try { return JSON.parse(localStorage.getItem('teachback:score:' + topicId) || 'null'); } catch (e) { return null; }
@@ -125,7 +138,7 @@
   }
 
   /* ---------- views ---------- */
-  function renderHome() {
+  function renderHome(focus) {
     S.view = 'home';
     const cards = TOPICS.map(function (t) {
       const ls = lastScore(t.id);
@@ -156,6 +169,7 @@
       '<p class="small muted">Nova will build a cloze quiz from these points. Your text stays in this browser tab.</p></div>' +
       '<h2>How Nova understands you</h2>' +
       '<p class="muted">Nova runs a small transformer model (all-MiniLM-L6-v2) <b>in your browser</b> to judge whether your explanation really covers each key idea — not just whether you used the right keywords. The first visit downloads the model; after that, your explanations are never sent to a server. No account needed. If the model can’t load, Nova falls back to keyword matching and still works.</p>';
+    if (focus) focusHeading();
   }
 
   function startTopic(topic) {
@@ -193,7 +207,7 @@
       '<div class="row"><button class="btn ghost small" data-action="home">← All topics</button>' +
       '<h1 style="margin:0;font-size:1.4rem">' + esc(S.topic.title) + '</h1>' +
       '<span class="subject" style="color:var(--muted);font-size:.85rem">' + esc(S.topic.subject) + '</span></div>' +
-      '<div class="teach mt"><div class="card"><h3 style="margin-top:0">Key ideas Nova should learn</h3>' + conceptListHTML() + '</div>' +
+      '<div class="teach mt"><div class="card coverage-card"><h3 style="margin-top:0">Key ideas Nova should learn</h3>' + conceptListHTML() + '</div>' +
       '<div class="card"><div class="chat" id="chat" aria-label="Conversation with Nova">' + msgs + '</div>' +
       '<div class="composer mt">' +
       '<label class="small muted" for="teachInput">Your explanation</label>' +
@@ -209,7 +223,7 @@
     }
   }
 
-  function renderMap() {
+  function renderMap(focus) {
     S.view = 'map';
     const score = E.teachbackScore(S.coverage);
     saveScore(S.topic.id, score);
@@ -238,6 +252,7 @@
       '<div class="row mt"><button class="btn" data-action="quiz">Take the 3-question quiz</button>' +
       '<button class="btn ghost" data-action="teach">' + (score >= 100 ? 'Back to Nova' : 'Keep teaching the gaps') + '</button>' +
       '<button class="btn ghost" data-action="home">Choose another topic</button></div>';
+    if (focus) focusHeading();
   }
 
   function startQuiz() {
@@ -245,16 +260,17 @@
       ? E.buildQuiz(S.topic, S.coverage)
       : E.buildClozeQuiz(S.topic.concepts);
     S.quizIdx = 0; S.quizScore = 0; S.quizAnswered = false;
-    renderQuiz();
+    renderQuiz(true);
   }
 
-  function renderQuiz() {
+  function renderQuiz(focus) {
     S.view = 'quiz';
     if (!S.quiz || !S.quiz.length) {
       app.innerHTML = '<h1>No quiz questions could be built</h1>' +
         '<p class="lede">Your key points were too short to blank out a term. Add a little more detail to each point and try again.</p>' +
         '<div class="row mt"><button class="btn ghost" data-action="teach">Back to teaching</button>' +
         '<button class="btn ghost" data-action="home">Choose another topic</button></div>';
+      if (focus) focusHeading();
       return;
     }
     if (S.quizIdx >= S.quiz.length) {
@@ -267,6 +283,7 @@
         '<span class="small muted" id="remindMsg"></span></div></div>' +
         '<div class="row mt"><button class="btn ghost" data-action="teach">Teach Nova again</button>' +
         '<button class="btn ghost" data-action="home">Choose another topic</button></div>';
+      if (focus) focusHeading();
       return;
     }
     const q = S.quiz[S.quizIdx];
@@ -281,6 +298,7 @@
       '<div id="choices">' + q.choices.map(function (c, i) {
         return '<button class="choice" data-action="answer" data-i="' + i + '">' + esc(c) + '</button>';
       }).join('') + '</div><div id="feedback" class="mt"></div></div>';
+    if (focus) focusHeading();
   }
 
   /* ---------- teaching loop ---------- */
@@ -383,9 +401,9 @@
         .map(function (s) { return s.trim(); }).filter(function (s) { return s.length > 2; });
       if (lines.length < 3) { document.getElementById('customError').textContent = 'Add at least 3 key points (one per line).'; document.getElementById('customLines').focus(); return; }
       startTopic(customTopic(title, lines.slice(0, 8)));
-    } else if (action === 'home') { renderHome(); }
+    } else if (action === 'home') { renderHome(true); }
     else if (action === 'teach') { renderTeach(); }
-    else if (action === 'map') { renderMap(); }
+    else if (action === 'map') { renderMap(true); }
     else if (action === 'quiz') { startQuiz(); }
     else if (action === 'send') { submitTeaching(); }
     else if (action === 'hint') { giveHint(); }
@@ -401,8 +419,8 @@
       const buttons = document.querySelectorAll('#choices .choice');
       buttons.forEach(function (b, i) {
         b.disabled = true;
-        if (i === q.answer) { b.classList.add('correct'); b.textContent += ' ✓'; }
-        else if (i === chosen) b.classList.add('wrong');
+        if (i === q.answer) { b.classList.add('correct'); b.textContent += ' ✓ (correct answer)'; }
+        else if (i === chosen) { b.classList.add('wrong'); b.textContent += ' ✗ (your answer)'; }
       });
       if (chosen === q.answer) S.quizScore++;
       document.getElementById('feedback').innerHTML =
@@ -411,7 +429,7 @@
       const nextBtn = document.querySelector('[data-action="nextq"]');
       if (nextBtn) nextBtn.focus();
     } else if (action === 'nextq') {
-      S.quizIdx++; S.quizAnswered = false; renderQuiz();
+      S.quizIdx++; S.quizAnswered = false; renderQuiz(true);
     }
   });
 
