@@ -324,6 +324,16 @@ function nextNovaMove(topic, state) {
     pool.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
     return { type: 'question', concept: pool[0] };
   }
+  // Custom-topic mix-up probe: once Nova has no fresh questions to ask and
+  // the student has demonstrably covered at least one idea, Nova tests
+  // whether they can spot her swapping terms between their own key points.
+  // Fires at most once per probe (the app records it as addressed).
+  const probe = (topic.probes || []).find(function (p) {
+    return !(state.addressedMisconceptions || []).includes(p.id);
+  });
+  if (probe && topic.concepts.some(function (c) { return bandOf(c) === 'covered'; })) {
+    return { type: 'misconception', misconception: probe };
+  }
   const gaps = topic.concepts.filter(function (c) { return bandOf(c) !== 'covered'; });
   if (gaps.length) {
     gaps.sort(function (a, b) { return scoreOf(a) - scoreOf(b); });
@@ -405,8 +415,58 @@ function buildClozeQuiz(concepts) {
   return questions;
 }
 
+/* Mix-up probe for a custom topic: Nova deliberately swaps the key term of
+   one of the student's own key points with the key term of the next point,
+   then asks whether she has it right. Spotting and correcting the swap is
+   the custom-topic equivalent of the curated misconception challenge —
+   deterministic, on-device, no generative model. Returns [] when no pair
+   of points has distinctive enough terms to swap safely. */
+function buildCustomProbes(concepts) {
+  const wordsOf = function (summary) {
+    return (summary || '').split(/\s+/)
+      .map(function (w) { return w.replace(/^[^A-Za-z0-9]+|[^A-Za-z0-9]+$/g, ''); })
+      .filter(function (w) { return w.length >= 5 && !STOPWORDS.has(w.toLowerCase()); });
+  };
+  const termOf = function (concept, others) {
+    // Prefer the first distinctive term (usually the point's subject, so the
+    // swap reads as a plausible mix-up), skipping adverb/verb forms whose
+    // swap would just be ungrammatical. Fall back to the longest term.
+    const distinctive = wordsOf(concept.summary).filter(function (w) {
+      const lw = w.toLowerCase();
+      return !others.some(function (o) {
+        return wordsOf(o.summary).some(function (x) { return x.toLowerCase() === lw; });
+      });
+    });
+    return distinctive.find(function (w) { return !/(ly|ing|ed)$/i.test(w); })
+      || distinctive.slice().sort(function (a, b) { return b.length - a.length; })[0]
+      || null;
+  };
+  for (let i = 0; i + 1 < concepts.length; i++) {
+    const a = concepts[i], b = concepts[i + 1];
+    if ((a.summary || '').length > 160) continue;
+    const termA = termOf(a, concepts.filter(function (c) { return c !== a; }));
+    const termB = termOf(b, concepts.filter(function (c) { return c !== b; }));
+    if (!termA || !termB || termA.toLowerCase() === termB.toLowerCase()) continue;
+    const swapped = a.summary.replace(
+      new RegExp('\\b' + termA.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\b', 'i'),
+      termB.toLowerCase()).replace(/[.\s]+$/, '');
+    if (swapped === a.summary.replace(/[.\s]+$/, '')) continue;
+    return [{
+      id: 'custom-probe-' + a.id, probe: true, triggers: [],
+      say: 'Wait — let me check I haven’t mixed your key points up. Is it that "' +
+        swapped.charAt(0).toLowerCase() + swapped.slice(1) +
+        '"? That doesn’t sound quite right to me…',
+      fix: 'Your key point was: "' + a.summary + '" — "' + termB +
+        '" belongs to a different point: "' + b.summary + '"',
+      concept: a.id
+    }];
+  }
+  return [];
+}
+
 return {
   tokenize: tokenize,
+  buildCustomProbes: buildCustomProbes,
   keywordScore: keywordScore,
   detectMisconceptions: detectMisconceptions,
   analyze: analyze,

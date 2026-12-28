@@ -133,7 +133,8 @@
     return {
       id: 'custom-' + Date.now(), title: title || 'My topic', subject: 'Custom',
       tagline: 'Your own key points.', prompt: 'Teach me your topic! Start with your first key point, in your own words.',
-      concepts: concepts, misconceptions: [], quiz: [], stretch: null
+      concepts: concepts, misconceptions: [], probes: E.buildCustomProbes(concepts),
+      quiz: [], stretch: null
     };
   }
 
@@ -166,7 +167,7 @@
       '<textarea id="customLines" rows="5" placeholder="Magma rises because it is less dense than the rock around it.\nPressure builds until gas escapes explosively.\n…"></textarea>' +
       '<div class="row mt"><button class="btn" data-action="custom">Start teaching</button>' +
       '<span class="small" id="customError" role="alert" style="color:var(--bad);font-weight:700"></span></div>' +
-      '<p class="small muted">Nova will build a cloze quiz from these points. Your text stays in this browser tab.</p></div>' +
+      '<p class="small muted">Nova will build a cloze quiz from these points — and test you by mixing two of them up. Your text stays in this browser tab.</p></div>' +
       '<h2>How Nova understands you</h2>' +
       '<p class="muted">Nova runs a small transformer model (all-MiniLM-L6-v2) <b>in your browser</b> to judge whether your explanation really covers each key idea — not just whether you used the right keywords. The first visit downloads the model; after that, your explanations are never sent to a server. No account needed. If the model can’t load, Nova falls back to keyword matching and still works.</p>';
     if (focus) focusHeading();

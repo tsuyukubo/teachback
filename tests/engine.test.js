@@ -284,5 +284,44 @@ function check(name, fn) { fn(); pass++; console.log('ok -', name); }
     }
   });
 
+  check('custom probe swaps key terms between the student\'s own points', () => {
+    const concepts = [
+      { id: 'c0', label: 'A', summary: 'Magma rises because it is less dense than the surrounding rock.' },
+      { id: 'c1', label: 'B', summary: 'Pressure builds until trapped gas escapes explosively.' },
+      { id: 'c2', label: 'C', summary: 'Lava cools on the surface and solidifies.' }
+    ];
+    const probes = E.buildCustomProbes(concepts);
+    assert.strictEqual(probes.length, 1);
+    assert.ok(probes[0].say.includes('mixed your key points up'), probes[0].say);
+    assert.ok(!/\bMagma rises\b/.test(probes[0].say), probes[0].say);
+    assert.ok(probes[0].fix.includes('Magma rises'), probes[0].fix);
+    assert.deepStrictEqual(probes[0].triggers, []);
+  });
+
+  check('custom probe falls back to none when terms are not distinctive', () => {
+    const concepts = [
+      { id: 'c0', label: 'A', summary: 'It goes up.' },
+      { id: 'c1', label: 'B', summary: 'It comes down.' }
+    ];
+    assert.deepStrictEqual(E.buildCustomProbes(concepts), []);
+  });
+
+  check('probe fires once after questions, only if something is covered', () => {
+    const concepts = [
+      { id: 'c0', label: 'A', summary: 'Magma rises because it is less dense than the surrounding rock.', ask: 'a?' },
+      { id: 'c1', label: 'B', summary: 'Pressure builds until trapped gas escapes explosively.', ask: 'b?' }
+    ];
+    const topic = { concepts, misconceptions: [], probes: E.buildCustomProbes(concepts), stretch: null };
+    const covered = { c0: { score: 1, band: 'covered' }, c1: { score: 1, band: 'covered' } };
+    const move = E.nextNovaMove(topic, { coverage: covered, misconceptionsFound: [], addressedMisconceptions: [], asked: [] });
+    assert.strictEqual(move.type, 'misconception');
+    assert.strictEqual(move.misconception.id, topic.probes[0].id);
+    const after = E.nextNovaMove(topic, { coverage: covered, misconceptionsFound: [], addressedMisconceptions: [topic.probes[0].id], asked: [] });
+    assert.strictEqual(after.type, 'done');
+    const missing = { c0: { score: 0, band: 'missing' }, c1: { score: 0, band: 'missing' } };
+    const gap = E.nextNovaMove(topic, { coverage: missing, misconceptionsFound: [], addressedMisconceptions: [], asked: ['c0', 'c1'] });
+    assert.strictEqual(gap.type, 'gap');
+  });
+
   console.log('\nAll ' + pass + ' engine checks passed.');
 })().catch(function (e) { console.error('FAIL:', e.message); process.exit(1); });

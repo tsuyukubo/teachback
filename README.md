@@ -49,7 +49,10 @@ then asks a naive question aimed at your biggest gap.
   (e.g. "plants get food from the soil"), matched per clause with negation
   awareness — "plants do *not* get food from the soil" is recognised as the
   correction it is, not flagged. Nova challenges a misconception with a
-  question, not a lecture.
+  question, not a lecture. Custom topics get the same treatment without a
+  curated bank: Nova swaps the key term of one of your own key points with
+  the next point's and asks whether she has it right — spotting the mix-up
+  is the test.
 - **No generative LLM is used at runtime.** Nova's questions come from the
   topic's Socratic question bank, chosen by the coverage analysis. This is
   deliberate: it keeps the app free and private, with no API costs.
@@ -78,7 +81,7 @@ anywhere. If the model cannot load, the keyword engine takes over.
 ## Tests
 
 ```sh
-node tests/engine.test.js   # 21 checks: coverage, misconceptions (incl. negation regressions), quiz, scoring
+node tests/engine.test.js   # 24 checks: coverage, misconceptions (incl. negation regressions), custom-topic probe, quiz, scoring
 ```
 
 UI smoke test + demo screenshots:
